@@ -26,6 +26,12 @@
       flex-wrap: wrap;
     }
     h1 { margin: 0; font-size: 20px; color: #0f172a; }
+    .author {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 600;
+    }
     .btn-refresh {
       background: #eff6ff;
       color: #2563eb;
@@ -135,6 +141,12 @@
     .lot-row.is-expired { background: #fef2f2; border-color: #fecaca; }
     .lot-row.is-soon { background: #fff7ed; border-color: #fed7aa; }
     .lot-row.is-valid { background: #f0fdf4; border-color: #bbf7d0; }
+    .lot-row { cursor: pointer; transition: background .15s, border-color .15s; }
+    .lot-row.is-selected {
+      background: #bae6fd;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, .35);
+    }
     .lot-left {
       display: flex;
       align-items: center;
@@ -189,7 +201,10 @@
   <div class="container">
     <div class="card">
       <div class="header">
-        <h1>📦 Suivi des Lots &amp; Péremption</h1>
+        <div>
+          <h1>📦 Suivi des Lots &amp; Péremption</h1>
+          <div class="author">Derradji Abdellah ©2026</div>
+        </div>
         <button class="btn-refresh" type="button" onclick="syncData(true)">🔄 Actualiser</button>
       </div>
 
@@ -424,6 +439,17 @@
       if (searchWrap && !searchWrap.contains(event.target)) {
         box.style.display = 'none';
       }
+    });
+
+    // Sélection d'une ligne de résultat : la couleur passe à la ligne cliquée
+    document.getElementById('resultsList').addEventListener('click', function (event) {
+      var row = event.target.closest('.lot-row');
+      if (!row) return;
+      var rows = this.querySelectorAll('.lot-row');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].classList.remove('is-selected');
+      }
+      row.classList.add('is-selected');
     });
 
     function chooseProduct(name) {
