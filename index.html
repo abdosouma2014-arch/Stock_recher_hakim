@@ -215,7 +215,7 @@
       <label for="productSearch">Rechercher par nom de la marchandise :</label>
       <div class="search-wrap">
         <input id="productSearch" type="search"
-          placeholder="Saisissez les premières lettres du nom..."
+          placeholder="Saisissez une lettre ou un chiffre du nom..."
           autocomplete="off" oninput="searchProducts()" onfocus="searchProducts()" disabled>
         <div id="suggestions" class="suggestions"></div>
       </div>
@@ -379,7 +379,7 @@
       var input = document.getElementById('productSearch');
       input.disabled = allProducts.length === 0;
       input.placeholder = allProducts.length
-        ? 'Saisissez les premières lettres du nom...'
+        ? 'Saisissez une lettre ou un chiffre du nom...'
         : 'Aucun produit disponible';
       if (selectedProductName) {
         input.value = selectedProductName;
@@ -406,12 +406,15 @@
       var namesMap = {};
       allProducts.forEach(function (product) {
         var name = String(product.name || '').trim();
-        if (name && normalizeText(name).indexOf(query) === 0) {
+        if (name && normalizeText(name).indexOf(query) !== -1) {
           namesMap[name] = true;
         }
       });
 
       var names = Object.keys(namesMap).sort(function (a, b) {
+        var aStarts = normalizeText(a).indexOf(query) === 0 ? 0 : 1;
+        var bStarts = normalizeText(b).indexOf(query) === 0 ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
         return a.localeCompare(b, 'fr');
       });
 
