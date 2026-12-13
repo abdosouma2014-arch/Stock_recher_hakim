@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="./manifest.json">
+  <title>Suivi des Lots &amp; Péremption</title>
+
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 20px 14px; }
+    .container { max-width: 680px; margin: 0 auto; }
+    .card {
+      background: #fff;
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0; font-size: 20px; color: #0f172a; }
+    .btn-refresh {
+      background: #eff6ff;
+      color: #2563eb;
+      border: 1px solid #bfdbfe;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-refresh:hover { background: #dbeafe; }
+    .sync-bar {
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-bottom: 18px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sync-online { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+    .sync-offline { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    .sync-loading { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #334155;
+    }
+    select {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 16px;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      background: #fff;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    select:focus { outline: none; border-color: #2563eb; }
+    .results-box {
+      margin-top: 18px;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 16px;
+      display: none;
+    }
+    .results-title {
+      font-size: 14px;
+      color: #475569;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+    .lot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .lot-row.is-expired { background: #fef2f2; border-color: #fecaca; }
+    .lot-row.is-soon { background: #fff7ed; border-color: #fed7aa; }
+    .lot-row.is-valid { background: #f0fdf4; border-color: #bbf7d0; }
+    .lot-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .lot-badge {
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: bold;
+      color: #fff;
+      display: inline-block;
+    }
+    .lot-badge.expired { background: #dc2626; }
+    .lot-badge.soon { background: #f97316; }
+    .lot-badge.valid { background: #16a34a; }
+    .lot-badge.unknown { background: #64748b; }
+    .lot-details { font-size: 14px; color: #334155; }
+    .lot-details strong { color: #0f172a; }
+    .status-text { font-size: 13px; font-weight: 700; }
+    .status-text.expired { color: #b91c1c; }
+    .status-text.soon { color: #c2410c; }
+    .status-text.valid { color: #15803d; }
+    .legend {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px dashed #e2e8f0;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #64748b;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    @media (max-width: 480px) {
+      body { padding: 12px 9px; }
+      .card { padding: 16px; }
+      h1 { font-size: 18px; }
+      .lot-row { align-items: flex-start; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <h1>📦 Suivi des Lots &amp; Péremption</h1>
+        <button class="btn-refresh" type="button" onclick="syncData(true)">🔄 Actualiser</button>
+      </div>
+
+      <div id="syncBar" class="sync-bar sync-loading">
+        ⏳ Initialisation...
+      </div>
+
+      <label for="productSelect">Choisissez un produit :</label>
+      <select id="productSelect" onchange="showResults()" disabled>
+        <option value="">Chargement des produits...</option>
+      </select>
+
+      <div id="resultsBox" class="results-box">
+        <div id="resultsTitle" class="results-title"></div>
+        <div id="resultsList"></div>
+      </div>
+
+      <div class="legend">
+        <span><span class="dot" style="background:#dc2626;"></span>Rouge : Expiré / Date atteinte</span>
+        <span><span class="dot" style="background:#f97316;"></span>Orange : Proche (≤ 30 jours)</span>
+        <span><span class="dot" style="background:#16a34a;"></span>Vert : Valide</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // URL de l'API Google Apps Script
+    var API_URL = "https://script.google.com/macros/s/AKfycbxzqPfWIsDuhWOkCNVwQ1uaFboD8NH4p06t_ovGIMF-5CZoHbpsKAVhlU_KXuvV60grrw/exec";
+
+    var CACHE_KEY = 'stock_app_products_v1';
+    var TIME_KEY = 'stock_app_last_sync_v1';
+    var TIME_MS_KEY = 'stock_app_last_sync_ms_v1';
+    var NEAR_EXPIRY_DAYS = 30;
+    var allProducts = [];
+
+    // Enregistrement du Service Worker uniquement sur un hébergement HTTPS.
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function (error) {
+          console.error('Erreur Service Worker:', error);
+        });
+      });
+    }
+
+    window.onload = function () {
+      loadFromCache();
+
+      if (navigator.onLine) {
+        syncData(false);
+      } else {
+        setSyncStatus('offline', getLastSyncText());
+      }
+    };
+
+    window.addEventListener('online', function () {
+      syncData(false);
+    });
+
+    window.addEventListener('offline', function () {
+      setSyncStatus('offline', getLastSyncText());
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && navigator.onLine) {
+        var lastMs = Number(localStorage.getItem(TIME_MS_KEY) || 0);
+        if (Date.now() - lastMs > 60000) {
+          syncData(false);
+        }
+      }
+    });
+
+    function loadFromCache() {
+      try {
+        var cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          allProducts = JSON.parse(cached) || [];
+          populateDropdown();
+        }
+      } catch (error) {
+        console.error('Erreur lecture cache:', error);
+      }
+    }
+
+    function saveToCache(data) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+        localStorage.setItem(TIME_KEY, formatNowFr());
+        localStorage.setItem(TIME_MS_KEY, String(Date.now()));
+      } catch (error) {
+        console.error('Erreur sauvegarde cache:', error);
+      }
+    }
+
+    function getLastSyncText() {
+      try {
+        return localStorage.getItem(TIME_KEY) || 'Jamais';
+      } catch (error) {
+        return 'Jamais';
+      }
+    }
+
+    function formatNowFr() {
+      var d = new Date();
+      var pad = function (n) { return ('0' + n).slice(-2); };
+      return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() +
+        ' à ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function setSyncStatus(state, lastTime) {
+      var bar = document.getElementById('syncBar');
+
+      if (state === 'loading') {
+        bar.className = 'sync-bar sync-loading';
+        bar.textContent = '🔄 Synchronisation avec Google Sheets en cours...';
+      } else if (state === 'online') {
+        bar.className = 'sync-bar sync-online';
+        bar.textContent = '🟢 En ligne • Dernière MAJ : ' + lastTime;
+      } else {
+        bar.className = 'sync-bar sync-offline';
+        bar.textContent = '🟠 Hors ligne (cache local) • Dernière MAJ : ' + lastTime;
+      }
+    }
+
+    function syncData(isManual) {
+      if (!navigator.onLine) {
+        setSyncStatus('offline', getLastSyncText());
+        if (isManual) {
+          alert('Pas de connexion Internet. Les données hors ligne restent affichées.');
+        }
+        return;
+      }
+
+      setSyncStatus('loading');
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(onSyncSuccess)
+          .withFailureHandler(onSyncError)
+          .getProducts();
+      } else if (API_URL && API_URL.indexOf('https://') === 0) {
+        fetch(API_URL + '?api=1', { redirect: 'follow' })
+          .then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+          })
+          .then(onSyncSuccess)
+          .catch(onSyncError);
+      } else {
+        setSyncStatus('offline', getLastSyncText());
+      }
+    }
+
+    function onSyncSuccess(data) {
+      allProducts = Array.isArray(data) ? data : [];
+      saveToCache(allProducts);
+      populateDropdown();
+      setSyncStatus('online', getLastSyncText());
+    }
+
+    function onSyncError(error) {
+      console.error('Erreur synchronisation:', error);
+      if (allProducts.length === 0) loadFromCache();
+      setSyncStatus('offline', getLastSyncText());
+    }
+
+    function populateDropdown() {
+      var select = document.getElementById('productSelect');
+      var previousSelection = select.value;
+      var namesMap = {};
+
+      allProducts.forEach(function (product) {
+        if (product.name) namesMap[product.name] = true;
+      });
+
+      var uniqueNames = Object.keys(namesMap).sort(function (a, b) {
+        return a.localeCompare(b, 'fr');
+      });
+
+      if (uniqueNames.length === 0) {
+        select.innerHTML = '<option value="">Aucun produit disponible</option>';
+        select.disabled = true;
+        return;
+      }
+
+      var html = '<option value="">-- Choisir un produit --</option>';
+      uniqueNames.forEach(function (name) {
+        html += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
+      });
+
+      select.innerHTML = html;
+      select.disabled = false;
+
+      if (previousSelection && namesMap[previousSelection]) {
+        select.value = previousSelection;
+        showResults();
+      }
+    }
+
+    function getStatus(expiryStr) {
+      if (!expiryStr) {
+        return { cls: 'unknown', rowCls: '', text: 'Date non définie' };
+      }
+
+      var parts = String(expiryStr).split('-');
+      if (parts.length !== 3 || !parts.every(function (part) { return /^\d+$/.test(part); })) {
+        return { cls: 'unknown', rowCls: '', text: 'Date invalide' };
+      }
+
+      var today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      var expDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      var diffDays = Math.ceil((expDate - today) / 86400000);
+
+      if (diffDays < 0) {
+        return { cls: 'expired', rowCls: 'is-expired', text: 'Expiré depuis ' + Math.abs(diffDays) + ' j' };
+      } else if (diffDays === 0) {
+        return { cls: 'expired', rowCls: 'is-expired', text: "Expire aujourd'hui !" };
+      } else if (diffDays <= NEAR_EXPIRY_DAYS) {
+        return { cls: 'soon', rowCls: 'is-soon', text: 'Expire dans ' + diffDays + ' j' };
+      }
+
+      return { cls: 'valid', rowCls: 'is-valid', text: 'Valide (' + diffDays + ' j)' };
+    }
+
+    function showResults() {
+      var selectedName = document.getElementById('productSelect').value;
+      var resultsBox = document.getElementById('resultsBox');
+
+      if (!selectedName) {
+        resultsBox.style.display = 'none';
+        return;
+      }
+
+      var items = allProducts.filter(function (product) {
+        return product.name === selectedName;
+      });
+
+      items.sort(function (a, b) {
+        var dateA = a.expiry || '9999-12-31';
+        var dateB = b.expiry || '9999-12-31';
+        return dateA.localeCompare(dateB);
+      });
+
+      document.getElementById('resultsTitle').textContent =
+        "Lots disponibles par ordre d'expiration (" + items.length + ') :';
+
+      var html = '';
+
+      items.forEach(function (product) {
+        var status = getStatus(product.expiry);
+        var extra = [];
+
+        if (product.unit) extra.push('Unité : ' + escapeHtml(product.unit));
+        if (product.code && product.code !== product.lot) extra.push('Code : ' + escapeHtml(product.code));
+        if (product.qty) extra.push('Qté : ' + escapeHtml(product.qty));
+
+        html += '<div class="lot-row ' + status.rowCls + '">' +
+          '<div class="lot-left">' +
+            '<span class="lot-badge ' + status.cls + '">Lot : ' + escapeHtml(product.lot || '-') + '</span>' +
+            '<div class="lot-details">' +
+              '<div>Expiration : <strong>' + escapeHtml(product.expiry || 'Non définie') + '</strong></div>' +
+              '<div>' + (extra.join(' • ') || '-') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="status-text ' + status.cls + '">' + status.text + '</div>' +
+        '</div>';
+      });
+
+      document.getElementById('resultsList').innerHTML = html;
+      resultsBox.style.display = 'block';
+    }
+
+    function escapeHtml(value) {
+      var div = document.createElement('div');
+      div.textContent = (value === null || value === undefined) ? '' : String(value);
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
