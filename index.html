@@ -156,7 +156,7 @@
       background-image: linear-gradient(#fecaca, #fecaca);
       background-repeat: no-repeat;
       background-size: 0% 100%;
-      animation: holdfill 1s linear forwards;
+      animation: holdfill 5s linear forwards;
     }
     @keyframes holdfill { to { background-size: 100% 100%; } }
     .toast {
@@ -496,7 +496,7 @@
 
     // ===== Appui long : suppression d'un lot (déplacé vers une autre feuille) =====
     var currentItems = [];
-    var LONG_PRESS_MS = 1000;
+    var LONG_PRESS_MS = 5000;
     var pressTimer = null;
     var pressStart = null;
     var longPressed = false;
