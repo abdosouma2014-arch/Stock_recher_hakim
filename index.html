@@ -148,11 +148,17 @@
       box-shadow: 0 0 0 2px rgba(56, 189, 248, .35);
     }
     .lot-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-    .lot-row.is-pressing { box-shadow: 0 0 0 2px rgba(220, 38, 38, .55); }
-    .lot-row.is-deleting { opacity: .45; pointer-events: none; }
     .hint { font-size: 12px; color: #94a3b8; margin: -4px 0 12px; }
     .lot-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .lot-row.pressing { transform: scale(.985); border-color: #dc2626; }
+    .lot-row { touch-action: pan-y; }
+    .lot-row.pressing {
+      border-color: #dc2626;
+      background-image: linear-gradient(#fecaca, #fecaca);
+      background-repeat: no-repeat;
+      background-size: 0% 100%;
+      animation: holdfill 1s linear forwards;
+    }
+    @keyframes holdfill { to { background-size: 100% 100%; } }
     .toast {
       position: fixed;
       left: 50%;
@@ -478,7 +484,7 @@
 
     // Sélection d'une ligne de résultat : la couleur passe à la ligne cliquée
     document.getElementById('resultsList').addEventListener('click', function (event) {
-      if (longPressFired) { longPressFired = false; return; }
+      if (longPressed) { longPressed = false; return; }
       var row = event.target.closest('.lot-row');
       if (!row) return;
       var rows = this.querySelectorAll('.lot-row');
@@ -488,152 +494,54 @@
       row.classList.add('is-selected');
     });
 
-    // ===== Appui long : supprimer le lot de la feuille et l'archiver =====
-    var currentItems = [];
-    var LONG_PRESS_MS = 700;
-    var pressTimer = null;
-    var pressStart = null;
-    var longPressFired = false;
-    var isDeleting = false;
-
-    (function setupLongPress() {
-      var list = document.getElementById('resultsList');
-
-      function cancelPress() {
-        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-        var pressing = list.querySelector('.is-pressing');
-        if (pressing) pressing.classList.remove('is-pressing');
-      }
-
-      list.addEventListener('pointerdown', function (event) {
-        var row = event.target.closest('.lot-row');
-        if (!row) return;
-        if (event.pointerType === 'mouse' && event.button !== 0) return;
-        longPressFired = false;
-        pressStart = { x: event.clientX, y: event.clientY };
-        row.classList.add('is-pressing');
-        pressTimer = setTimeout(function () {
-          pressTimer = null;
-          longPressFired = true;
-          row.classList.remove('is-pressing');
-          if (navigator.vibrate) navigator.vibrate(40);
-          deleteLot(row);
-        }, LONG_PRESS_MS);
-      });
-
-      list.addEventListener('pointermove', function (event) {
-        if (!pressTimer || !pressStart) return;
-        if (Math.abs(event.clientX - pressStart.x) > 10 || Math.abs(event.clientY - pressStart.y) > 10) {
-          cancelPress();
-        }
-      });
-
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) {
-        list.addEventListener(type, cancelPress);
-      });
-
-      list.addEventListener('contextmenu', function (event) {
-        if (event.target.closest('.lot-row')) event.preventDefault();
-      });
-    })();
-
-    function deleteLot(row) {
-      if (isDeleting) return;
-      var product = currentItems[Number(row.getAttribute('data-idx'))];
-      if (!product) return;
-
-      var msg = 'Supprimer ce lot ?\n\n' +
-        'Marchandise : ' + (product.name || '-') + '\n' +
-        'Lot : ' + (product.lot || '-') + '\n' +
-        'Expiration : ' + (product.expiry || '-') + '\n\n' +
-        'Il sera retiré de la feuille et déplacé vers la feuille d\'archive.';
-      if (!confirm(msg)) return;
-
-      if (!navigator.onLine) {
-        alert('Pas de connexion Internet. Impossible de supprimer hors ligne.');
-        return;
-      }
-
-      isDeleting = true;
-      row.classList.add('is-deleting');
-
-      var url = API_URL + '?api=1&action=archive' +
-        '&code=' + encodeURIComponent(product.code || '') +
-        '&name=' + encodeURIComponent(product.name || '') +
-        '&lot=' + encodeURIComponent(product.lot || '') +
-        '&expiry=' + encodeURIComponent(product.expiry || '') +
-        '&unit=' + encodeURIComponent(product.unit || '');
-
-      fetch(url, { redirect: 'follow' })
-        .then(function (response) {
-          if (!response.ok) throw new Error('HTTP ' + response.status);
-          return response.json();
-        })
-        .then(function (result) {
-          if (!result || !result.ok) {
-            throw new Error((result && result.error) || 'Erreur inconnue');
-          }
-          allProducts = allProducts.filter(function (p) { return p !== product; });
-          saveToCache(allProducts);
-          isDeleting = false;
-          showResults();
-        })
-        .catch(function (error) {
-          console.error('Erreur suppression:', error);
-          isDeleting = false;
-          row.classList.remove('is-deleting');
-          alert('Échec de la suppression : ' + error.message);
-        });
-    }
-
     // ===== Appui long : suppression d'un lot (déplacé vers une autre feuille) =====
     var currentItems = [];
-    var LONG_PRESS_MS = 700;
+    var LONG_PRESS_MS = 1000;
     var pressTimer = null;
     var pressStart = null;
     var longPressed = false;
 
     (function () {
       var list = document.getElementById('resultsList');
+      var activeRow = null;
 
       function clearPress() {
         if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-        var p = list.querySelector('.pressing');
-        if (p) p.classList.remove('pressing');
+        if (activeRow) { activeRow.classList.remove('pressing'); activeRow = null; }
       }
 
-      function startPress(e) {
+      list.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         var row = e.target.closest('.lot-row');
         if (!row) return;
-        var pt = e.touches ? e.touches[0] : e;
-        pressStart = { x: pt.clientX, y: pt.clientY };
+        clearPress();
         longPressed = false;
+        pressStart = { x: e.clientX, y: e.clientY };
+        activeRow = row;
         row.classList.add('pressing');
         pressTimer = setTimeout(function () {
           pressTimer = null;
+          if (activeRow !== row) return;   // le doigt a été relevé : on annule
           longPressed = true;
           row.classList.remove('pressing');
+          activeRow = null;
           if (navigator.vibrate) navigator.vibrate(40);
           askDeleteLot(row);
         }, LONG_PRESS_MS);
-      }
+      });
 
-      function movePress(e) {
+      list.addEventListener('pointermove', function (e) {
         if (!pressTimer || !pressStart) return;
-        var pt = e.touches ? e.touches[0] : e;
-        if (Math.abs(pt.clientX - pressStart.x) > 10 || Math.abs(pt.clientY - pressStart.y) > 10) {
+        if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) {
           clearPress();
         }
-      }
+      });
 
-      list.addEventListener('touchstart', startPress, { passive: true });
-      list.addEventListener('touchmove', movePress, { passive: true });
-      list.addEventListener('touchend', clearPress);
-      list.addEventListener('touchcancel', clearPress);
-      list.addEventListener('mousedown', function (e) { if (e.button === 0) startPress(e); });
-      list.addEventListener('mousemove', movePress);
-      list.addEventListener('mouseup', clearPress);
-      list.addEventListener('mouseleave', clearPress);
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
+        list.addEventListener(name, clearPress);
+      });
+      window.addEventListener('scroll', clearPress, { passive: true });
+
       list.addEventListener('contextmenu', function (e) {
         if (e.target.closest('.lot-row')) e.preventDefault();
       });
@@ -657,21 +565,10 @@
         'Supprimer le lot N° ' + (product.lot || '-') + ' de « ' + (product.name || '-') + ' » ?\n\n' +
         'Il sera retiré de la feuille principale et déplacé vers la feuille « Lots supprimés ».'
       );
-      if (!ok) return;
-
-      var saved = '';
-      try { saved = localStorage.getItem('stock_app_user_name') || ''; } catch (err) {}
-      var by = prompt('Votre nom (pour l\'historique de suppression) :', saved);
-      by = (by || '').trim();
-      if (!by) {
-        alert('Le nom est obligatoire pour supprimer un lot.');
-        return;
-      }
-      try { localStorage.setItem('stock_app_user_name', by); } catch (err) {}
-      deleteLot(product, by);
+      if (ok) deleteLot(product);
     }
 
-    function deleteLot(product, by) {
+    function deleteLot(product) {
       if (!navigator.onLine) {
         alert('Pas de connexion Internet. La suppression nécessite une connexion.');
         return;
@@ -681,9 +578,6 @@
       var q = ['code', 'name', 'lot', 'expiry', 'unit'].map(function (k) {
         return k + '=' + encodeURIComponent(product[k] === null || product[k] === undefined ? '' : product[k]);
       }).join('&');
-
-      q += '&by=' + encodeURIComponent(by || '') +
-           '&device=' + encodeURIComponent((navigator.userAgent || '').slice(0, 120));
 
       fetch(API_URL + '?api=1&action=delete&' + q, { redirect: 'follow' })
         .then(function (response) {
