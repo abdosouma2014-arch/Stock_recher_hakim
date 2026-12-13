@@ -246,7 +246,7 @@
     // Enregistrement du Service Worker uniquement sur un hébergement HTTPS.
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function (error) {
+        navigator.serviceWorker.register('./sw.js?v=3', { updateViaCache: 'none' }).catch(function (error) {
           console.error('Erreur Service Worker:', error);
         });
       });
@@ -387,7 +387,11 @@
     }
 
     function normalizeText(value) {
-      return String(value || '').trim().toLocaleLowerCase('fr');
+      var text = String(value || '').trim().toLocaleLowerCase('fr');
+      if (text.normalize) {
+        text = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      }
+      return text.replace(/\s+/g, ' ');
     }
 
     function searchProducts() {
@@ -406,9 +410,11 @@
       var namesMap = {};
       allProducts.forEach(function (product) {
         var name = String(product.name || '').trim();
-        if (name && normalizeText(name).indexOf(query) !== -1) {
-          namesMap[name] = true;
-        }
+        if (!name) return;
+        var normName = normalizeText(name);
+        var tokens = query.split(' ');
+        var ok = tokens.every(function (t) { return normName.indexOf(t) !== -1; });
+        if (ok) namesMap[name] = true;
       });
 
       var names = Object.keys(namesMap).sort(function (a, b) {
